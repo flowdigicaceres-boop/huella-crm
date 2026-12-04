@@ -380,7 +380,9 @@ export default function EdificiosLista({
               >
                 <div className="space-y-1.5 max-w-[80%] pr-2">
                   <div className="flex items-center space-x-1.5">
-                    {getStatusBadge(e['ESTADO IC'])}
+                    {e._soloWeb
+                      ? <span className="bg-slate-100 text-slate-600 border-slate-200 border text-[10px] font-bold px-2 py-0.5 rounded-full">Solo en WEB · {e['ESTADO WEB'] || 'sin estado'}</span>
+                      : getStatusBadge(e['ESTADO IC'])}
                     {isUuiHigh && (
                       <span className="bg-blue-50 text-blue-600 border border-blue-100 text-[9px] font-bold px-1.5 py-0.2 rounded flex items-center">
                         <Sparkles size={8} className="mr-0.5" /> High UUI

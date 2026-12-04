@@ -2,7 +2,9 @@
 // Propuesta del día: dada una población, elige unas 20 visitas agrupadas en los PON necesarios,
 // sin mandarte de un extremo a otro de la población, e incluye algún PON de objetivo bajo
 // para poder declarar ahí horas sin cargarte objetivo. Es una SUGERENCIA: no escribe nada.
-import { centroDePon, distanciaKm, esEstadoDenegado, SIN_PON } from './pons.js';
+import {
+  centroDePon, distanciaKm, esEstadoDenegado, esEstadoConcedido, esRegestionar, esSinPon
+} from './pons.js';
 import {
   recomendarHoras, horasDeJornada, bloquesDeJornada, repartirOtrasHoras, planificarHorario
 } from './horas.js';
@@ -78,10 +80,14 @@ export function guardarPropuestaDeHoy(gescales, hoy = new Date()) {
   } catch (e) { /* sin almacenamiento: no pasa nada */ }
 }
 
+/** Orden dentro de un PON: lo normal primero; los que tienen avisos (según tu hoja o según la web) después, pero también se visitan. */
 function prioridadEstado(e) {
-  if (esEstadoDenegado(e['ESTADO IC'])) return 2;   // reintentos de denegados: después de lo normal
   const web = String(e['ESTADO WEB'] || '').toUpperCase();
-  return web === 'EN GESTION' ? 0 : 1;               // REGESTIONAR un poco después
+  if (web !== 'EN GESTION' && web !== 'REGESTIONAR') return 4;   // la web lo tiene denegado, protegido...
+  if (web === 'REGESTIONAR') return 1;
+  if (esEstadoConcedido(e['ESTADO IC'])) return 3;               // concedido en tu hoja (falta subirlo)
+  if (esEstadoDenegado(e['ESTADO IC'])) return 2;                // denegado en tu hoja (reintento)
+  return 0;
 }
 
 /** Dentro de un PON: llaves primero, luego lo no propuesto estos días, En gestión/Regestionar, y los contactados hace más tiempo. */
@@ -108,9 +114,10 @@ function ordenarEdificios(lista, hoy, recientes) {
   });
 }
 
-/** Edificios que se pueden proponer de un PON: los de gestión y, si se pide, los denegados en el CRM (reintento de firma). */
-export function visitablesDelPon(pon, incluirDenegados = false) {
-  return incluirDenegados ? [...pon.gestionables, ...pon.denegadosCrm] : pon.gestionables;
+/** Edificios que se pueden proponer de un PON: todos los de la hoja WEB (menos, si se pide, los denegados en tu hoja). */
+export function visitablesDelPon(pon, incluirDenegados = true) {
+  if (incluirDenegados) return pon.gestionables;
+  return pon.gestionables.filter((e) => e._aviso !== 'denegado-crm');
 }
 
 /** relajar: para completar el objetivo se admiten también los contactados hace menos de 7 días (menos los de hoy). */
@@ -121,7 +128,7 @@ function elegibles(pon, hoy, excluidos, incluirDenegados, relajar = false) {
     if (relajar) return dias >= 1;
     // Con fecha de llaves entran aunque lleven poco tiempo, pero no todos los días: se respeta un margen más corto
     if (e.llaves) return dias >= DIAS_SIN_REPETIR_LLAVES;
-    if (pon.id === SIN_PON) return false;   // "sin PON" no es un PON real (edificios dispersos): solo si tienen llaves
+    if (esSinPon(pon.id)) return false;   // "sin PON" no es un PON real (edificios dispersos): solo si tienen llaves
     return dias >= DIAS_SIN_REPETIR;
   });
 }

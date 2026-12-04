@@ -15,6 +15,11 @@ import { esGescal } from './gescal.js';
 
 export const SIN_PON = '(SIN PON ASIGNADO)';
 
+/** Los edificios sin PON van en un grupo "(SIN PON ASIGNADO) · Población" por cada población. */
+export function esSinPon(id) {
+  return String(id || '').startsWith(SIN_PON);
+}
+
 // FECHA-ENTREGA-LLAVES es la fecha tope: la gestión debe hacerse con al menos 60 días de antelación.
 export const DIAS_ANTELACION_LLAVES = 60;
 // Aviso destacado cuando quedan menos de estos días para el límite de gestión
@@ -160,10 +165,11 @@ export function construirPons(web, edificiosCRM = []) {
     vistos.add(gescal);
     if (esEstadoConcedido(fila['ESTADO-DE-PERMISO'])) return; // por si el servidor no lo filtró
 
-    const clave = String(fila['ZONA-GPON'] || '').trim() || SIN_PON;
+    // Los edificios sin PON se agrupan POR POBLACIÓN (nunca se mezclan los de poblaciones distintas)
+    const clave = String(fila['ZONA-GPON'] || '').trim() || `${SIN_PON} · ${fila.POBLACION || ''}`.trim();
     let pon = pons.get(clave);
     if (!pon) {
-      const m = meta.get(clave) || {};
+      const m = esSinPon(clave) ? {} : (meta.get(clave) || {});
       const objetivo = aNumero(m.objetivo !== undefined ? m.objetivo : fila.OBJETIVO_HORA);
       pon = {
         id: clave,
@@ -194,20 +200,24 @@ export function construirPons(web, edificiosCRM = []) {
 
     const uuis = aNumero(edificio.TOTALES) || 0;
     const estadoCrm = crm ? crm['ESTADO IC'] : '';
+    const regestionar = esRegestionar(fila['ESTADO-DE-PERMISO']);
+
+    // La base de las visitas es TODO lo que trae la hoja WEB. Lo que dice tu hoja EDIFICIOS es información: avisos por edificio.
+    pon.gestionables.push(edificio);
+    pon.uuisGestionables += uuis;
+    pon.clientes += aNumero(edificio.CLIENTES) || 0;
+
     if (!esEstadoWebEnGestion(fila['ESTADO-DE-PERMISO'])) {
-      // La web lo tiene denegado, protegido, no aplica...: no se propone
+      edificio._aviso = 'web-fuera';           // la web lo tiene denegado, protegido, no aplica...
       pon.fueraGestion.push(edificio);
-    } else if (!esRegestionar(fila['ESTADO-DE-PERMISO']) && esEstadoConcedido(estadoCrm)) {
+    } else if (!regestionar && esEstadoConcedido(estadoCrm)) {
+      edificio._aviso = 'concedido-crm';       // en tu hoja está concedido pero la web aún lo tiene en gestión: falta subirlo
       pon.pendientesSubir.push(edificio);
       pon.uuisPendientes += uuis;
-    } else if (!esRegestionar(fila['ESTADO-DE-PERMISO']) && esEstadoDenegado(estadoCrm)) {
+    } else if (!regestionar && esEstadoDenegado(estadoCrm)) {
+      edificio._aviso = 'denegado-crm';        // en tu hoja está denegado y la web lo tiene en gestión: reintento de firma
       pon.denegadosCrm.push(edificio);
       pon.uuisDenegados += uuis;
-    } else {
-      // En gestión en la web y en el CRM (o todavía sin ficha en el CRM)
-      pon.gestionables.push(edificio);
-      pon.uuisGestionables += uuis;
-      pon.clientes += aNumero(edificio.CLIENTES) || 0;
     }
   });
 
@@ -284,7 +294,7 @@ export function distanciaKm(lat1, lon1, lat2, lon2) {
 
 /** Edificios del PON que se pueden visitar (por gestionar, por subir y denegados a reintentar), para localizarlo en el mapa. */
 export function edificiosDelPon(pon) {
-  return [...pon.gestionables, ...pon.pendientesSubir, ...pon.denegadosCrm];
+  return pon.gestionables;   // todos los de la hoja WEB (los avisos son subconjuntos)
 }
 
 /**

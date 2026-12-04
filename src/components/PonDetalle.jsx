@@ -1,6 +1,6 @@
 // src/components/PonDetalle.jsx
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Navigation, Layers, Users, Upload, Copy, CheckCheck, ChevronRight, Calendar, MapPin, KeyRound, AlertTriangle, XCircle, Ban } from 'lucide-react';
+import { ArrowLeft, Navigation, Layers, Users, Upload, Copy, CheckCheck, ChevronRight, Calendar, MapPin, KeyRound, AlertTriangle } from 'lucide-react';
 import { db } from '../services/db';
 import { centroDePon, estaCumplida, esEstadoEnGestion, DIAS_AVISO_LLAVES } from '../utils/pons';
 import { ChipObjetivo, formatoAvance } from './ponUi';
@@ -97,7 +97,7 @@ export default function PonDetalle({ pon, onBack, onSelectBuilding }) {
         <div className="grid grid-cols-4 gap-2 text-center pt-1">
           <div className="bg-slate-50 rounded-xl py-2">
             <span className="block text-lg font-extrabold text-slate-800">{pon.gestionablesN}</span>
-            <span className="text-[10px] font-bold text-slate-400 uppercase">Por gestionar</span>
+            <span className="text-[10px] font-bold text-slate-400 uppercase">En la WEB</span>
           </div>
           <div className="bg-slate-50 rounded-xl py-2">
             <span className="block text-lg font-extrabold text-blue-600">{pon.uuisGestionables}</span>
@@ -133,18 +133,22 @@ export default function PonDetalle({ pon, onBack, onSelectBuilding }) {
       <div className="space-y-2.5">
         <h3 className="font-bold text-slate-800 text-sm flex items-center">
           <Layers size={16} className="mr-2 text-slate-500" />
-          Edificios por gestionar ({porGestionar.length})
+          Edificios de la hoja WEB ({porGestionar.length})
         </h3>
         {porGestionar.length === 0 && (
           <p className="text-xs text-slate-400 bg-white border border-slate-100 rounded-2xl p-4 text-center">
-            No queda nada por gestionar en este PON.
+            No hay edificios de este PON en la hoja WEB.
           </p>
         )}
         {porGestionar.map((e) => (
           <div
             key={e.GESCAL26}
             onClick={() => onSelectBuilding(e.GESCAL26)}
-            className="bg-white border border-slate-100 rounded-2xl p-4 flex items-center justify-between shadow-xs active:scale-95 transition cursor-pointer select-none"
+            className={`border rounded-2xl p-4 flex items-center justify-between shadow-xs active:scale-95 transition cursor-pointer select-none ${
+              e._aviso === 'concedido-crm' ? 'bg-amber-50/60 border-amber-200'
+                : e._aviso === 'denegado-crm' ? 'bg-rose-50/60 border-rose-200'
+                  : e._aviso === 'web-fuera' ? 'bg-slate-50 border-slate-200' : 'bg-white border-slate-100'
+            }`}
           >
             <div className="space-y-1.5 min-w-0 pr-2">
               <div className="flex items-center flex-wrap gap-1.5">
@@ -171,7 +175,20 @@ export default function PonDetalle({ pon, onBack, onSelectBuilding }) {
                   ({e.llaves.dias >= 0 ? `quedan ${e.llaves.dias} días` : `vencido hace ${-e.llaves.dias} días`})
                 </p>
               )}
+              {e._aviso === 'concedido-crm' && (
+                <p className="text-[11px] font-semibold text-amber-800">Concedido en tu hoja pero en gestión en la web: falta subirlo.</p>
+              )}
+              {e._aviso === 'denegado-crm' && (
+                <p className="text-[11px] font-semibold text-rose-700">Denegado en tu hoja y en gestión en la web: reintento de firma.</p>
+              )}
+              {e._aviso === 'web-fuera' && (
+                <p className="text-[11px] font-semibold text-slate-600">
+                  La web lo tiene {e['ESTADO WEB'] || 'fuera de gestión'}
+                  {esEstadoEnGestion(e['ESTADO IC']) ? ' y tu hoja lo tiene EN GESTION: revisa el estado.' : '.'}
+                </p>
+              )}
               <h4 className="font-bold text-slate-800 text-sm leading-snug">{direccion(e)}</h4>
+              <span className="text-[10px] text-slate-400 font-mono block truncate">{e.GESCAL26}</span>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 font-medium">
                 <span className="flex items-center"><Layers size={12} className="mr-1 text-slate-400" />{e.TOTALES || 0} UUIs</span>
                 {Number(e.CLIENTES) > 0 && (
@@ -193,75 +210,11 @@ export default function PonDetalle({ pon, onBack, onSelectBuilding }) {
         ))}
       </div>
 
-      {pon.denegadosN > 0 && (
-        <div className="space-y-2.5">
-          <h3 className="font-bold text-slate-800 text-sm flex items-center">
-            <XCircle size={16} className="mr-2 text-rose-500" />
-            Denegados en tu hoja, en gestión en la web ({pon.denegadosN})
-          </h3>
-          <p className="text-[11px] text-slate-500 -mt-1.5">
-            Salen en «Proponer día» para reintentar su firma (puedes quitarlos allí con la casilla). Si no, ábrelos y registra la visita.
-          </p>
-          {pon.denegadosCrm.map((e) => (
-            <div
-              key={e.GESCAL26}
-              onClick={() => onSelectBuilding(e.GESCAL26)}
-              className="bg-rose-50/60 border border-rose-100 rounded-2xl p-3 flex items-center justify-between cursor-pointer active:scale-95 transition select-none"
-            >
-              <div className="min-w-0 pr-2 space-y-0.5">
-                <h4 className="font-bold text-slate-800 text-xs leading-snug">{direccion(e)}</h4>
-                <span className="text-[10px] text-slate-500 font-mono block truncate">{e.GESCAL26}</span>
-                <span className="text-[10px] text-rose-700 font-semibold block">
-                  CRM: Denegado · Web: {e['ESTADO WEB']}{e['ULTIMA-VISITA'] ? ` · visitado ${e['ULTIMA-VISITA']}` : ''}
-                </span>
-                {e.COMENTARIO && (
-                  <p className="text-[11px] text-slate-500 italic line-clamp-2 whitespace-pre-line">{String(e.COMENTARIO).split('---')[0]}</p>
-                )}
-              </div>
-              <ChevronRight size={18} className="text-slate-400 shrink-0" />
-            </div>
-          ))}
-        </div>
-      )}
-
-      {pon.fueraGestionN > 0 && (
-        <div className="space-y-2">
-          <h3 className="font-bold text-slate-600 text-sm flex items-center">
-            <Ban size={16} className="mr-2 text-slate-400" />
-            Fuera de gestión en la web, no se proponen ({pon.fueraGestionN})
-          </h3>
-          {pon.fueraGestion.map((e) => {
-            const crmEnGestion = esEstadoEnGestion(e['ESTADO IC']);
-            return (
-              <div
-                key={e.GESCAL26}
-                onClick={() => onSelectBuilding(e.GESCAL26)}
-                className={`rounded-2xl p-3 flex items-center justify-between cursor-pointer active:scale-95 transition select-none border ${
-                  crmEnGestion ? 'bg-amber-50/60 border-amber-100' : 'bg-slate-50 border-slate-100'
-                }`}
-              >
-                <div className="min-w-0 pr-2 space-y-0.5">
-                  <h4 className="font-bold text-slate-700 text-xs leading-snug">{direccion(e)}</h4>
-                  <span className="text-[10px] text-slate-400 font-mono block truncate">{e.GESCAL26}</span>
-                  <span className="text-[10px] text-slate-500 font-semibold block">
-                    Web: {e['ESTADO WEB'] || '—'} · {e['ESTADO IC'] ? `CRM: ${e['ESTADO IC']}` : 'Sin ficha en el CRM'}
-                  </span>
-                  {crmEnGestion && (
-                    <span className="text-[10px] text-amber-700 font-bold block">Tu hoja lo tiene EN GESTION: revisa el estado</span>
-                  )}
-                </div>
-                <ChevronRight size={18} className="text-slate-400 shrink-0" />
-              </div>
-            );
-          })}
-        </div>
-      )}
-
       {pon.pendientesSubirN > 0 && (
         <div className="space-y-2.5">
           <h3 className="font-bold text-slate-800 text-sm flex items-center">
             <Upload size={16} className="mr-2 text-amber-500" />
-            Concedidos en tu CRM, pendientes de subir ({pon.pendientesSubirN})
+            Concedidos en tu hoja, aún en gestión en la web ({pon.pendientesSubirN})
           </h3>
           {pon.pendientesSubir.map((e) => (
             <div key={e.GESCAL26} className="bg-amber-50/60 border border-amber-100 rounded-2xl p-3 flex items-center justify-between">

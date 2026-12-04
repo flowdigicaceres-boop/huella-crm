@@ -140,7 +140,7 @@ export default function PonesLista({ pons, webError, webGuardado, onSelectPon })
         )}
         {pons.resumen.desajustes > 0 && (
           <p className="text-[11px] font-semibold text-slate-500 bg-slate-100 border border-slate-200 rounded-xl px-3 py-2">
-            {pons.resumen.desajustes} edificios que la web tiene fuera de gestión (denegado, protegido...) aparecen EN GESTION en tu hoja: no se proponen; míralos en el detalle de cada PON.
+            {pons.resumen.desajustes} edificios que la web tiene fuera de gestión (denegado, protegido...) aparecen EN GESTION en tu hoja: revisa su estado (se ven en el detalle de cada PON).
           </p>
         )}
         {pons.resumen.crmSinWeb > 0 && (

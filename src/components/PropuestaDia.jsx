@@ -10,7 +10,7 @@ import {
   proponerDia, visitablesDelPon, leerHistorialPropuestas, guardarPropuestaDeHoy, VISITAS_POR_DEFECTO, DIAS_SIN_REPETIR
 } from '../utils/propuesta';
 import { formatoHoras, formatoTramos } from '../utils/horas';
-import { estaCumplida, esEstadoDenegado } from '../utils/pons';
+import { estaCumplida } from '../utils/pons';
 import { hoyDDMMYYYY } from '../utils/fechas';
 import { idsVisitadosHoy } from '../utils/jornada';
 import { usePonGeocodes } from '../hooks/usePonGeocodes';
@@ -195,13 +195,13 @@ export default function PropuestaDia({ pons, visitas = [], webError, estado, set
           </p>
         )}
 
-        {/* Solo se proponen los edificios en gestión en la web Y en tu hoja EDIFICIOS; el resto se avisa */}
+        {/* La base es la hoja WEB; lo que dice tu hoja EDIFICIOS (concedido, denegado) se avisa */}
         {avisosPoblacion.nPorSubir > 0 && (
           <div className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 flex items-start">
             <Upload size={13} className="mr-2 mt-0.5 shrink-0" />
             <span>
               {avisosPoblacion.nPorSubir} {avisosPoblacion.nPorSubir === 1 ? 'edificio está' : 'edificios están'} CONCEDIDO en tu hoja pero
-              {' '}en gestión en la web (en {avisosPoblacion.porSubir.length} PON): no se proponen, falta subirlos a la web.
+              {' '}en gestión en la web (en {avisosPoblacion.porSubir.length} PON): falta subirlos a la web. Se proponen igualmente, al final de cada PON.
             </span>
           </div>
         )}
@@ -345,9 +345,9 @@ export default function PropuestaDia({ pons, visitas = [], webError, estado, set
                           <span className="block text-xs font-bold text-slate-800 leading-snug">{direccion(e)}</span>
                           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-slate-500 font-medium mt-0.5">
                             <span className="flex items-center"><Layers size={10} className="mr-0.5" />{e.TOTALES || 0} UUIs</span>
-                            {esEstadoDenegado(e['ESTADO IC'])
-                              ? <span className="font-bold text-rose-600">DENEGADO · reintento</span>
-                              : <span>{e['ESTADO WEB']}</span>}
+                            <span>Web: {e['ESTADO WEB']}</span>
+                            {e._aviso === 'concedido-crm' && <span className="font-bold text-amber-700">Tu hoja: concedido</span>}
+                            {e._aviso === 'denegado-crm' && <span className="font-bold text-rose-600">Tu hoja: denegado · reintento</span>}
                             {e['ULTIMA-VISITA'] ? <span>visitado {e['ULTIMA-VISITA']}</span> : <span>sin visitar</span>}
                             {e.llaves && <span className="font-bold text-rose-600 flex items-center"><KeyRound size={10} className="mr-0.5" />LLAVES</span>}
                             {estaCumplida(actual) && <span className="font-bold text-amber-700">CUMPLIDA</span>}

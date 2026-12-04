@@ -95,7 +95,7 @@ function App() {
       case 'list':
         return (
           <EdificiosLista
-            edificios={edificios}
+            edificios={edificiosConWeb}
             setSelectedBuildingGescal={handleSelectBuilding}
             setCurrentTab={handleTabChange}
             globalSearch={globalSearch}

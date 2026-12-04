@@ -2,11 +2,11 @@
 // Mapa de trabajo por PON: una chincheta por PON, coloreada según su OBJETIVO_HORA y con el
 // número de edificios que quedan por gestionar. Al tocarla se abre un resumen y el detalle del PON.
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
-import { MapContainer, TileLayer, Marker, CircleMarker, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import { Crosshair, Filter, Loader, Upload, Layers } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
-import { TRAMOS, TRAMO_SIN_DATO, centroDePon } from '../utils/pons';
+import { TRAMOS, TRAMO_SIN_DATO, centroDePon, distanciaKm } from '../utils/pons';
 import { usePonGeocodes } from '../hooks/usePonGeocodes';
 import { ChipObjetivo, MensajeSinWeb, esFinalizado, usePonFiltros } from './ponUi';
 
@@ -31,6 +31,14 @@ function iconoPon(pon, seleccionado) {
     iconAnchor: [tam / 2, tam / 2]
   });
 }
+
+// Tu posición: punto azul con aro blanco y halo, siempre por encima de los PON
+const ICONO_YO = L.divIcon({
+  className: 'bg-transparent border-none',
+  html: '<div style="width:22px;height:22px;border-radius:9999px;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 8px rgba(37,99,235,.25),0 2px 6px rgba(0,0,0,.4)"></div>',
+  iconSize: [22, 22],
+  iconAnchor: [11, 11]
+});
 
 function AjustarVista({ puntos, clave }) {
   const map = useMap();
@@ -108,8 +116,30 @@ export default function MapaPons({ pons, webError, onSelectPon }) {
 
   const cerrar = useCallback(() => setSeleccionado(null), []);
 
+  // Distancia en línea recta desde tu posición al PON seleccionado
+  const distanciaAlSeleccionado = useMemo(() => {
+    if (!miPosicion || !ponSeleccionado) return null;
+    const c = ubicados.find((x) => x.pon.id === ponSeleccionado.id)?.centro;
+    return c ? distanciaKm(miPosicion[0], miPosicion[1], c.lat, c.lon) : null;
+  }, [miPosicion, ponSeleccionado, ubicados]);
+
+  // Tu posición se sigue sola mientras el mapa está abierto (punto azul), sin tener que pulsar nada
+  useEffect(() => {
+    if (!navigator.geolocation) return undefined;
+    const id = navigator.geolocation.watchPosition(
+      (pos) => setMiPosicion([pos.coords.latitude, pos.coords.longitude]),
+      () => { /* sin permiso o sin señal: el botón Mi GPS lo explica */ },
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 }
+    );
+    return () => navigator.geolocation.clearWatch(id);
+  }, []);
+
   const pedirGps = () => {
     setErrorGps('');
+    if (miPosicion) {                 // ya se conoce: solo se centra el mapa en ella
+      setVolarA([...miPosicion]);
+      return;
+    }
     if (!navigator.geolocation) {
       setErrorGps('Este móvil no permite usar el GPS.');
       return;
@@ -195,7 +225,7 @@ export default function MapaPons({ pons, webError, onSelectPon }) {
           <VolarA destino={volarA} />
 
           {miPosicion && (
-            <CircleMarker center={miPosicion} radius={9} pathOptions={{ color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }} />
+            <Marker position={miPosicion} icon={ICONO_YO} zIndexOffset={2000} interactive={false} />
           )}
 
           {ubicados.map(({ pon, centro }) => (
@@ -236,6 +266,11 @@ export default function MapaPons({ pons, webError, onSelectPon }) {
             <h4 className="font-bold text-slate-900 text-sm break-words">{ponSeleccionado.nombre}</h4>
             <p className="text-xs text-slate-500 font-medium">
               {ponSeleccionado.poblacion} · <strong className="text-slate-700">{ponSeleccionado.gestionablesN} edificios</strong> · {ponSeleccionado.uuisGestionables} UUIs
+              {distanciaAlSeleccionado !== null && (
+                <span className="font-bold text-blue-600"> · a {distanciaAlSeleccionado < 1
+                  ? `${Math.round(distanciaAlSeleccionado * 100) * 10} m`
+                  : `${distanciaAlSeleccionado.toFixed(1).replace('.', ',')} km`} de ti</span>
+              )}
             </p>
             <button
               type="button"
