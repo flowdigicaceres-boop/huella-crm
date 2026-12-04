@@ -124,6 +124,8 @@ export function visitablesDelPon(pon, incluirDenegados = true) {
 function elegibles(pon, hoy, excluidos, incluirDenegados, relajar = false) {
   return visitablesDelPon(pon, incluirDenegados).filter((e) => {
     if (excluidos.has(String(e.GESCAL26))) return false;
+    // Lo que tu hoja EDIFICIOS ya tiene CONCEDIDO no se vuelve a proponer, aunque la web aún no lo tenga concedido
+    if (esEstadoConcedido(e['ESTADO IC'])) return false;
     const dias = diasDesdeContacto(e, hoy);
     if (relajar) return dias >= 1;
     // Con fecha de llaves entran aunque lleven poco tiempo, pero no todos los días: se respeta un margen más corto

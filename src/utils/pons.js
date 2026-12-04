@@ -117,6 +117,43 @@ export function esEstadoEnGestion(estado) {
   return sinTildes(estado) === 'EN GESTION';
 }
 
+/**
+ * Refleja en la copia local de la descarga web el estado de una visita (EN GESTION / CONCEDIDO / DENEGADO),
+ * igual que el Apps Script lo escribe en la pestaña WEB:
+ *  - CONCEDIDO y DENEGADO se escriben siempre, sea cual sea el estado que tenía la web (en gestión, regestionar, protegido...).
+ *  - EN GESTION solo reabre los que estaban CONCEDIDO o DENEGADO; no pisa REGESTIONAR ni PROTEGIDO.
+ * Devuelve la descarga nueva (copia), o null si no hay nada que cambiar.
+ */
+export function aplicarEstadoEnWeb(web, gescal, estado) {
+  const nuevo = sinTildes(estado);
+  if (!web || !Array.isArray(web.filas) || !['EN GESTION', 'DENEGADO', 'CONCEDIDO'].includes(nuevo)) return null;
+
+  const clave = String(gescal || '').trim();
+  const idx = web.filas.findIndex((f) => String(f.GESCAL26 || '').trim() === clave);
+  if (idx < 0) return null;
+
+  const fila = web.filas[idx];
+  const actual = sinTildes(fila['ESTADO-DE-PERMISO']);
+  if (!actual || actual === nuevo) return null;
+  if (nuevo === 'EN GESTION' && actual !== 'CONCEDIDO' && actual !== 'DENEGADO') return null;
+
+  if (nuevo === 'CONCEDIDO') {
+    // Las filas concedidas no viajan en "filas": cuentan en el resumen de su PON
+    const nombrePon = String(fila['ZONA-GPON'] || '').trim();
+    return {
+      ...web,
+      filas: web.filas.filter((_, i) => i !== idx),
+      pons: (web.pons || []).map((p) =>
+        (p.pon || SIN_PON) === (nombrePon || SIN_PON) ? { ...p, concedidos: (p.concedidos || 0) + 1 } : p)
+    };
+  }
+
+  return {
+    ...web,
+    filas: web.filas.map((f, i) => (i === idx ? { ...f, 'ESTADO-DE-PERMISO': nuevo } : f))
+  };
+}
+
 function aNumero(valor) {
   if (valor === '' || valor === null || valor === undefined) return null;
   const n = Number(String(valor).replace(',', '.'));

@@ -9,6 +9,8 @@
 //  - Un NOMBRE-VIA que Google Sheets convirtió en fecha ("8 DE SEPTIEMBRE") se devuelve como texto.
 //  - doPost no duplica una visita reenviada (mismo GESCAL, fecha y hora) y confirma el guardado.
 //  - Solo CONCEDIDO / DENEGADO / EN GESTION cambian el ESTADO IC del edificio.
+//  - Ese mismo estado se escribe también en WEB (ESTADO-DE-PERMISO) para que ambas hojas coincidan.
+//    CONCEDIDO y DENEGADO se escriben siempre (también si WEB lo tenía REGESTIONAR o PROTEGIDO).
 
 var MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO',
              'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
@@ -164,6 +166,77 @@ function marcarFechaOk_(ss, gescal) {
       }
       return false;
     }
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// Estado del edificio en la pestaña WEB (ESTADO-DE-PERMISO)
+//
+// Cuando una visita cambia el estado (EN GESTION / CONCEDIDO / DENEGADO) se refleja también en WEB,
+// para que EDIFICIOS y WEB no se contradigan (si no, un edificio concedido seguiría saliendo en WEB y se volvería a proponer).
+//  - CONCEDIDO y DENEGADO se escriben siempre, sea cual sea el estado que tenía en WEB (EN GESTION, REGESTIONAR, PROTEGIDO...).
+//  - EN GESTION solo se escribe si WEB lo tenía CONCEDIDO o DENEGADO (reabrirlo); no pisa REGESTIONAR ni PROTEGIDO.
+// La próxima vez que pegues la descarga de la web, esta manda de nuevo.
+// ---------------------------------------------------------------------------
+
+function sinTildes_(s) {
+  return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
+}
+
+// Columnas GESCAL26 y ESTADO-DE-PERMISO de WEB (valores de todas las filas), o null si no se puede
+function columnasWeb_(ss) {
+  var sh = ss.getSheetByName('WEB');
+  if (!sh) return null;
+  var lastRow = sh.getLastRow();
+  if (lastRow < 2) return null;
+  var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  var colGescal = -1, colEstado = -1;
+  for (var c = 0; c < headers.length; c++) {
+    var h = String(headers[c]).trim().toUpperCase();
+    if (h === 'GESCAL26' || h === 'GESCAL') colGescal = c + 1;
+    if (h === 'ESTADO-DE-PERMISO') colEstado = c + 1;
+  }
+  if (colGescal < 0 || colEstado < 0) return null;
+  return {
+    sh: sh,
+    lastRow: lastRow,
+    colGescal: colGescal,
+    colEstado: colEstado,
+    gescales: sh.getRange(2, colGescal, lastRow - 1, 1).getValues(),
+    estados: sh.getRange(2, colEstado, lastRow - 1, 1).getValues()
+  };
+}
+
+// Texto con el que escribir un estado: se reutiliza el que ya usa la hoja (con o sin tilde)
+function textoEstadoWeb_(cols, estado) {
+  for (var i = 0; i < cols.estados.length; i++) {
+    var t = String(cols.estados[i][0]).trim();
+    if (t && sinTildes_(t) === estado) return t;
+  }
+  return estado;
+}
+
+// ¿Hay que cambiar el estado de WEB al de la visita? (null = no se toca)
+function nuevoEstadoWeb_(actual, estado) {
+  var act = sinTildes_(actual);
+  if (!act || act === estado) return null;                            // sin estado en WEB o ya coincide
+  // CONCEDIDO y DENEGADO se escriben SIEMPRE, sea cual sea el estado que tenía la web (en gestión, regestionar, protegido...)
+  if (estado === 'EN GESTION') return (act === 'CONCEDIDO' || act === 'DENEGADO') ? estado : null; // volver a gestión solo reabre los cerrados
+  return estado;
+}
+
+// Pone en WEB el estado de la visita. Devuelve true si ha cambiado la celda.
+function marcarEstadoWeb_(ss, gescal, estado) {
+  if (!estado) return false;
+  var cols = columnasWeb_(ss);
+  if (!cols) return false;
+  for (var i = 0; i < cols.gescales.length; i++) {
+    if (String(cols.gescales[i][0]).trim() !== gescal) continue;
+    var nuevo = nuevoEstadoWeb_(cols.estados[i][0], estado);
+    if (!nuevo) return false;
+    cols.sh.getRange(i + 2, cols.colEstado).setValue(textoEstadoWeb_(cols, nuevo));
+    return true;
   }
   return false;
 }
@@ -349,7 +422,13 @@ function doPost(e) {
       fechaOk = marcarFechaOk_(ss, gescal);
     } catch (errWeb) { /* un fallo aquí no debe impedir guardar la visita */ }
 
-    return json_({ success: true, duplicada: duplicada, fechaOk: fechaOk });
+    // 4. WEB: el estado de la visita (EN GESTION / CONCEDIDO / DENEGADO) también en ESTADO-DE-PERMISO
+    var estadoWeb = false;
+    try {
+      estadoWeb = marcarEstadoWeb_(ss, gescal, estado);
+    } catch (errWeb2) { /* idem */ }
+
+    return json_({ success: true, duplicada: duplicada, fechaOk: fechaOk, estadoWeb: estadoWeb });
   } catch (err) {
     return json_({ success: false, error: err.message });
   } finally {

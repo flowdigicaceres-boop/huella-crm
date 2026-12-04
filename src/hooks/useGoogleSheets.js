@@ -1,7 +1,7 @@
 // src/hooks/useGoogleSheets.js
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { db, migrarGeocodes } from '../services/db';
-import { construirPons } from '../utils/pons';
+import { construirPons, aplicarEstadoEnWeb } from '../utils/pons';
 import { esGescal, revisarWeb } from '../utils/gescal';
 
 function registrarVisitaEnMemoriaDiaria(gescalId) {
@@ -263,6 +263,14 @@ export function useGoogleSheets() {
       const savedVisitaObj = await db.addVisita(nuevaVisita);
       if (edificioWeb) await db.upsertEdificio(edificioWeb);
       await db.updateEdificioEstado(gescal, resultado, fecha, proximaVisita || '', nuevaVisita.Comentario);
+      // El mismo estado en la copia local de la hoja WEB, para que ambas coincidan (el Apps Script hace lo mismo en la hoja)
+      try {
+        const guardada = await db.getWeb();
+        const webNueva = guardada && guardada.web ? aplicarEstadoEnWeb(guardada.web, gescal, resultado) : null;
+        if (webNueva) await db.saveWeb(webNueva);
+      } catch (errWeb) {
+        console.warn('No se pudo reflejar el estado en la copia local de WEB:', errWeb);
+      }
       await loadLocalData();
       
       // Enviar a Google Sheets

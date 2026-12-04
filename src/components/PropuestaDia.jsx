@@ -201,7 +201,7 @@ export default function PropuestaDia({ pons, visitas = [], webError, estado, set
             <Upload size={13} className="mr-2 mt-0.5 shrink-0" />
             <span>
               {avisosPoblacion.nPorSubir} {avisosPoblacion.nPorSubir === 1 ? 'edificio está' : 'edificios están'} CONCEDIDO en tu hoja pero
-              {' '}en gestión en la web (en {avisosPoblacion.porSubir.length} PON): falta subirlos a la web. Se proponen igualmente, al final de cada PON.
+              {' '}en gestión en la web (en {avisosPoblacion.porSubir.length} PON): falta subirlos a la web. No se proponen, porque ya están concedidos.
             </span>
           </div>
         )}
