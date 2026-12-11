@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { db, migrarGeocodes } from '../services/db';
 import { construirPons, aplicarEstadoEnWeb } from '../utils/pons';
 import { esGescal, revisarWeb } from '../utils/gescal';
+import { marcaDeTiempo } from '../utils/fechas';
 
 function registrarVisitaEnMemoriaDiaria(gescalId) {
   try {
@@ -72,6 +73,35 @@ export function useGoogleSheets() {
       console.error('Error cargando datos locales:', e);
       return { edificios: [], visitas: [] };
     }
+  }, []);
+
+  /**
+   * La hoja todavía no sabe nada de las visitas que no se han podido enviar (sin cobertura, fallo de red...).
+   * Al descargar los datos hay que volver a aplicarlas encima, o un edificio recién concedido volvería a salir
+   * "en gestión" y a proponerse.
+   */
+  const reaplicarVisitasPendientes = useCallback(async () => {
+    const pendientes = (await db.getVisitas())
+      .filter((v) => v.sincronizado === false)
+      .sort((a, b) => marcaDeTiempo(a.Fecha, a.Hora) - marcaDeTiempo(b.Fecha, b.Hora));
+    if (pendientes.length === 0) return;
+
+    const existentes = new Set((await db.getEdificios()).map((e) => String(e.GESCAL26)));
+    const guardada = await db.getWeb();
+    let web = guardada && guardada.web ? guardada.web : null;
+    let webCambiada = false;
+
+    for (const v of pendientes) {
+      const gescal = String(v.GESCAL);
+      if (v.edificioNuevo && !existentes.has(gescal)) {
+        await db.upsertEdificio({ ...v.edificioNuevo, GESCAL26: gescal });
+        existentes.add(gescal);
+      }
+      await db.updateEdificioEstado(gescal, v.Resultado, v.Fecha, v['Próxima visita'] || '', v.Comentario);
+      const nueva = web ? aplicarEstadoEnWeb(web, gescal, v.Resultado) : null;
+      if (nueva) { web = nueva; webCambiada = true; }
+    }
+    if (webCambiada) await db.saveWeb(web);
   }, []);
 
   const sendVisitaToSheets = useCallback(async (visita) => {
@@ -191,6 +221,7 @@ export function useGoogleSheets() {
           }
         }
 
+        await reaplicarVisitasPendientes();
         await loadLocalData();
         await syncPendingVisitas();
         setError(null);
@@ -209,7 +240,7 @@ export function useGoogleSheets() {
       setSyncing(false);
       setLoading(false);
     }
-  }, [scriptUrl, loadLocalData, syncPendingVisitas]);
+  }, [scriptUrl, loadLocalData, syncPendingVisitas, reaplicarVisitasPendientes]);
 
   // REGISTRO DE VISITA CON HISTORIAL ACUMULATIVO DE COMENTARIOS
   const registrarVisita = async (gescal, resultado, comentario, proximaVisita) => {
