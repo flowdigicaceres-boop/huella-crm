@@ -153,7 +153,7 @@ export default function PropuestaDia({ pons, visitas = [], webError, estado, set
                 setTextoN(e.target.value);
                 const v = Math.round(Number(e.target.value));
                 // Mientras la casilla está vacía no se cambia nada; con un número válido se guarda
-                if (e.target.value !== '' && v >= 1) setEstado({ ...estado, n: Math.min(60, v) });
+                if (e.target.value !== '' && v >= 1) setEstado({ ...estado, n: Math.min(60, v), nManual: true });
               }}
               onBlur={() => {
                 setTextoN(String(estado.n));
@@ -199,8 +199,8 @@ export default function PropuestaDia({ pons, visitas = [], webError, estado, set
               setTextoOtras(e.target.value);
               if (e.target.value === '') return;
               const v = Math.max(0, Math.min(estado.jornada, Number(e.target.value) || 0));
-              // Las visitas se ajustan solas a las horas que quedan (después puedes cambiar el número a mano)
-              const n = visitasParaHoras(v, estado.jornada);
+              // Las visitas se ajustan solas a las horas que quedan, salvo que hayas escrito tú el número: ese no se toca
+              const n = estado.nManual ? estado.n : visitasParaHoras(v, estado.jornada);
               setTextoN(String(n));
               if (resultado && !resultado.vacio) calcular({ otrasHoras: v, n, semilla: 0, excluidos: [] });
               else setEstado({ ...estado, otrasHoras: v, n });
@@ -211,8 +211,9 @@ export default function PropuestaDia({ pons, visitas = [], webError, estado, set
         </label>
         {(Number(estado.otrasHoras) || 0) > 0 && (
           <p className="text-[11px] text-slate-500 font-medium">
-            Con {formatoHoras(Math.max(0, estado.jornada - estado.otrasHoras))} libres para visitas, el objetivo queda en {visitasParaHoras(estado.otrasHoras, estado.jornada)} visitas
-            {estado.n !== visitasParaHoras(estado.otrasHoras, estado.jornada) ? ` (tú has puesto ${estado.n})` : ''}.
+            {estado.nManual
+              ? `Con ${formatoHoras(Math.max(0, estado.jornada - estado.otrasHoras))} libres para visitas, la app sugeriría ${visitasParaHoras(estado.otrasHoras, estado.jornada)}, pero se mantiene tu objetivo de ${estado.n}.`
+              : `Con ${formatoHoras(Math.max(0, estado.jornada - estado.otrasHoras))} libres para visitas, el objetivo queda en ${visitasParaHoras(estado.otrasHoras, estado.jornada)} visitas.`}
           </p>
         )}
 
