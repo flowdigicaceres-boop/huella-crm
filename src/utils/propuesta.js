@@ -10,6 +10,17 @@ import {
 } from './horas.js';
 
 export const VISITAS_POR_DEFECTO = 20;
+
+/**
+ * Cuántas visitas caben en la jornada si parte de ella se dedica a otros trabajos.
+ * Una jornada completa son VISITAS_POR_DEFECTO visitas; con menos horas libres se reparte en proporción
+ * (8 h → 20, 6 h libres → 15, 4 h libres → 10). Siempre al menos 1.
+ */
+export function visitasParaHoras(otrasHoras, jornada) {
+  const total = Number(jornada) > 0 ? Number(jornada) : 8;
+  const libres = Math.max(0, total - Math.max(0, Number(otrasHoras) || 0));
+  return Math.max(1, Math.round((VISITAS_POR_DEFECTO * libres) / total));
+}
 export const DIAS_SIN_REPETIR = 7;          // no se proponen edificios visitados en los últimos 7 días
 export const DIAS_SIN_REPETIR_LLAVES = 5;   // los de fecha de llaves son prioritarios, pero no se repiten antes de 5 días
 export const DIAS_DESCANSO_PREFERIDO = 14;  // se prefieren edificios sin contactar desde hace 14 días o más; los de 7 a 13 solo si falta material

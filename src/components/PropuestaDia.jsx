@@ -7,7 +7,7 @@ import {
   ChevronRight, Loader, Crosshair, Upload, XCircle
 } from 'lucide-react';
 import {
-  proponerDia, visitablesDelPon, leerHistorialPropuestas, guardarPropuestaDeHoy, VISITAS_POR_DEFECTO, DIAS_SIN_REPETIR
+  proponerDia, visitablesDelPon, leerHistorialPropuestas, guardarPropuestaDeHoy, visitasParaHoras, DIAS_SIN_REPETIR
 } from '../utils/propuesta';
 import { formatoHoras, formatoTramos } from '../utils/horas';
 import { estaCumplida } from '../utils/pons';
@@ -25,6 +25,9 @@ const km = (n) => `${n.toFixed(1).replace('.', ',')} km`;
 
 export default function PropuestaDia({ pons, visitas = [], webError, estado, setEstado, onSelectBuilding, onSelectPon, onBack }) {
   const [errorGps, setErrorGps] = useState('');
+  // Lo que se está escribiendo en las dos casillas (así se pueden borrar y teclear otro número sin que salte el anterior)
+  const [textoN, setTextoN] = useState(String(estado.n));
+  const [textoOtras, setTextoOtras] = useState(String(estado.otrasHoras ?? 0));
   // Por defecto se incluyen los denegados de tu hoja (reintento de firma); se pueden quitar con la casilla
   const incluirDenegados = estado.incluirDenegados !== false;
 
@@ -142,10 +145,22 @@ export default function PropuestaDia({ pons, visitas = [], webError, estado, set
             <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Objetivo de visitas hoy</span>
             <input
               type="number"
+              inputMode="numeric"
               min="1"
               max="60"
-              value={estado.n}
-              onChange={(e) => setEstado({ ...estado, n: Math.max(1, Math.min(60, Number(e.target.value) || VISITAS_POR_DEFECTO)) })}
+              value={textoN}
+              onChange={(e) => {
+                setTextoN(e.target.value);
+                const v = Math.round(Number(e.target.value));
+                // Mientras la casilla está vacía no se cambia nada; con un número válido se guarda
+                if (e.target.value !== '' && v >= 1) setEstado({ ...estado, n: Math.min(60, v) });
+              }}
+              onBlur={() => {
+                setTextoN(String(estado.n));
+                // Al terminar de escribir, si ya había una propuesta, se rehace con el nuevo objetivo
+                const objetivoUsado = resultado && !resultado.vacio ? resultado.nVisitas + totalHoy : null;
+                if (objetivoUsado !== null && objetivoUsado !== estado.n) calcular({ semilla: 0, excluidos: [] });
+              }}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold px-3 py-2.5 text-slate-800"
             />
           </label>
@@ -172,21 +187,34 @@ export default function PropuestaDia({ pons, visitas = [], webError, estado, set
         {errorGps && <p className="text-[11px] font-semibold text-rose-600">{errorGps}</p>}
 
         <label className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
-          <span>Horas de otros trabajos hoy <span className="text-slate-400">(se dejan libres al final de la jornada)</span></span>
+          <span>Horas de otros trabajos hoy <span className="text-slate-400">(se dejan libres al final de la jornada y se ajustan las visitas al tiempo que queda)</span></span>
           <input
             type="number"
+            inputMode="decimal"
             min="0"
             max={estado.jornada}
             step="0.25"
-            value={estado.otrasHoras ?? 0}
+            value={textoOtras}
             onChange={(e) => {
+              setTextoOtras(e.target.value);
+              if (e.target.value === '') return;
               const v = Math.max(0, Math.min(estado.jornada, Number(e.target.value) || 0));
-              if (resultado && !resultado.vacio) calcular({ otrasHoras: v });
-              else setEstado({ ...estado, otrasHoras: v });
+              // Las visitas se ajustan solas a las horas que quedan (después puedes cambiar el número a mano)
+              const n = visitasParaHoras(v, estado.jornada);
+              setTextoN(String(n));
+              if (resultado && !resultado.vacio) calcular({ otrasHoras: v, n, semilla: 0, excluidos: [] });
+              else setEstado({ ...estado, otrasHoras: v, n });
             }}
+            onBlur={() => setTextoOtras(String(estado.otrasHoras ?? 0))}
             className="w-16 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold px-2 py-1 text-slate-800 text-right shrink-0 ml-2"
           />
         </label>
+        {(Number(estado.otrasHoras) || 0) > 0 && (
+          <p className="text-[11px] text-slate-500 font-medium">
+            Con {formatoHoras(Math.max(0, estado.jornada - estado.otrasHoras))} libres para visitas, el objetivo queda en {visitasParaHoras(estado.otrasHoras, estado.jornada)} visitas
+            {estado.n !== visitasParaHoras(estado.otrasHoras, estado.jornada) ? ` (tú has puesto ${estado.n})` : ''}.
+          </p>
+        )}
 
         {pendientes > 0 && (
           <p className="text-[11px] text-slate-500 flex items-center">
